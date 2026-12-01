@@ -212,6 +212,7 @@ public class DefaultMessageService implements MessageService
     public void delete(MessageReference reference)
     {
         this.getByReference(reference)
+            .filter(this::canDelete)
             .ifPresent(message -> {
                 this.messageStoreService.delete(message.getReference());
                 this.observationManager.notify(new MessageEvent(DELETE), reference.getApplicationHint(), message);

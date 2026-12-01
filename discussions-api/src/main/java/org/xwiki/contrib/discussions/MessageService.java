@@ -136,7 +136,8 @@ public interface MessageService
     boolean canDelete(Message message);
 
     /**
-     * Delete a message.
+     * Delete a message. Nothing is deleted when the current user is not allowed to delete it, see
+     * {@link #canDelete(Message)}.
      *
      * @param reference the message reference
      */

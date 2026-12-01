@@ -39,7 +39,7 @@
     <xwiki.extension.category>other</xwiki.extension.category>
     <!-- The server should only be installed at farm level so it can handle the URLs -->
     <xwiki.extension.namespaces>{root}</xwiki.extension.namespaces>
-    <xwiki.jacoco.instructionRatio>0.02</xwiki.jacoco.instructionRatio>
+    <xwiki.jacoco.instructionRatio>0.20</xwiki.jacoco.instructionRatio>
   </properties>
 
   <dependencies>

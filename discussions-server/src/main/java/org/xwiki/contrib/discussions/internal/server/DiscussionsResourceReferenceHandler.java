@@ -25,6 +25,7 @@ import java.net.URISyntaxException;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 import javax.inject.Inject;
@@ -137,11 +138,7 @@ public class DiscussionsResourceReferenceHandler extends AbstractResourceReferen
             ((ServletResponse) this.container.getResponse()).getHttpServletResponse();
 
         if (!this.csrfToken.isTokenValid(request.getParameter("form_token"))) {
-            try {
-                response.sendError(HttpServletResponse.SC_FORBIDDEN, "Invalid CSRF token.");
-            } catch (IOException e) {
-                throw new ResourceReferenceHandlerException("Error while sending error response", e);
-            }
+            sendForbidden(response, "Invalid CSRF token.");
         } else {
             XWikiContext context = this.contextProvider.get();
             WikiReference currentWiki = null;
@@ -199,15 +196,11 @@ public class DiscussionsResourceReferenceHandler extends AbstractResourceReferen
     }
 
     private void handleDelete(DiscussionsResourceReference discussionsResourceReference, HttpServletRequest request,
-        HttpServletResponse response)
+        HttpServletResponse response) throws ResourceReferenceHandlerException
     {
         switch (discussionsResourceReference.getDiscussionsEntityType()) {
             case MESSAGE:
-                MessageReference messageReference =
-                    this.discussionReferencesResolver.resolve(request.getParameter(REFERENCE_PARAM),
-                        MessageReference.class);
-                this.messageService.delete(messageReference);
-                redirect(response, request.getParameter(ORIGINAL_URL_PARAM));
+                deleteMessage(request, response);
                 break;
             case DISCUSSION:
                 break;
@@ -215,6 +208,31 @@ public class DiscussionsResourceReferenceHandler extends AbstractResourceReferen
                 break;
             default:
                 break;
+        }
+    }
+
+    private void deleteMessage(HttpServletRequest request, HttpServletResponse response)
+        throws ResourceReferenceHandlerException
+    {
+        MessageReference messageReference =
+            this.discussionReferencesResolver.resolve(request.getParameter(REFERENCE_PARAM), MessageReference.class);
+        // A missing message and a forbidden one get the same answer, so that the response does not tell whether a
+        // message exists.
+        Optional<Message> message = this.messageService.getByReference(messageReference);
+        if (message.isPresent() && this.messageService.canDelete(message.get())) {
+            this.messageService.delete(messageReference);
+            redirect(response, request.getParameter(ORIGINAL_URL_PARAM));
+        } else {
+            sendForbidden(response, "You are not allowed to delete this message.");
+        }
+    }
+
+    private void sendForbidden(HttpServletResponse response, String message) throws ResourceReferenceHandlerException
+    {
+        try {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN, message);
+        } catch (IOException e) {
+            throw new ResourceReferenceHandlerException("Error while sending error response", e);
         }
     }
 

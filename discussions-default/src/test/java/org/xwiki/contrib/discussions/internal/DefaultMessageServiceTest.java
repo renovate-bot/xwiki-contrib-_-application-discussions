@@ -55,7 +55,11 @@ import com.xpn.xwiki.objects.BaseObject;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.xwiki.contrib.discussions.store.meta.MessageMetadata.AUTHOR_REFERENCE_NAME;
 import static org.xwiki.contrib.discussions.store.meta.MessageMetadata.AUTHOR_TYPE_NAME;
@@ -78,6 +82,9 @@ class DefaultMessageServiceTest
     private static final DocumentReference USER_DOCUMENT_REFERENCE = new DocumentReference("xwiki", "XWiki", "User");
 
     private static final String USER_REFERENCE = "xwiki:XWiki.User";
+
+    private static final DocumentReference DISCUSSION_DOCUMENT_REFERENCE =
+        new DocumentReference("xwiki", "Discussions", "Discussion");
 
     @InjectMockComponents
     private DefaultMessageService defaultMessageService;
@@ -268,5 +275,54 @@ class DefaultMessageServiceTest
         Optional<Message> actual =
             this.defaultMessageService.getByEntity(entityReference);
         assertEquals(Optional.of(message), actual);
+    }
+
+    @Test
+    void deleteAllowed()
+    {
+        MessageReference messageReference = mockStoredMessage();
+        when(this.discussionsRightService.canDeleteMessage(any(), eq(DISCUSSION_DOCUMENT_REFERENCE)))
+            .thenReturn(true);
+
+        this.defaultMessageService.delete(messageReference);
+
+        verify(this.messageStoreService).delete(messageReference);
+    }
+
+    @Test
+    void deleteNotAllowed()
+    {
+        MessageReference messageReference = mockStoredMessage();
+        when(this.discussionsRightService.canDeleteMessage(any(), eq(DISCUSSION_DOCUMENT_REFERENCE)))
+            .thenReturn(false);
+
+        this.defaultMessageService.delete(messageReference);
+
+        verify(this.messageStoreService, never()).delete(any());
+    }
+
+    private MessageReference mockStoredMessage()
+    {
+        DiscussionReference discussionReference = new DiscussionReference("hint", "reference");
+        MessageReference messageReference = new MessageReference("hint", "messageReference");
+        Discussion discussion = new Discussion(discussionReference, "discussionTitle", "discussionDescription",
+            new Date(), "discussionMainDocument");
+        BaseObject messageObject = mock(BaseObject.class);
+        XWikiDocument messageDocument = mock(XWikiDocument.class);
+        when(this.messageStoreService.getByReference(messageReference)).thenReturn(Optional.of(messageObject));
+        when(messageObject.getStringValue(DISCUSSION_REFERENCE_NAME)).thenReturn("discussionReference");
+        when(this.referencesResolver.resolve("discussionReference", DiscussionReference.class))
+            .thenReturn(discussionReference);
+        when(messageObject.getStringValue(REFERENCE_NAME)).thenReturn("messageReference");
+        when(this.referencesResolver.resolve("messageReference", MessageReference.class))
+            .thenReturn(messageReference);
+        when(messageObject.getOwnerDocument()).thenReturn(messageDocument);
+        when(messageObject.getStringValue(AUTHOR_TYPE_NAME)).thenReturn("user");
+        when(messageObject.getStringValue(AUTHOR_REFERENCE_NAME)).thenReturn("xwiki:XWiki.Author");
+        when(this.discussionService.get(discussionReference)).thenReturn(Optional.of(discussion));
+        BaseObject discussionObject = mock(BaseObject.class);
+        when(discussionObject.getDocumentReference()).thenReturn(DISCUSSION_DOCUMENT_REFERENCE);
+        when(this.discussionStoreService.get(discussionReference)).thenReturn(Optional.of(discussionObject));
+        return messageReference;
     }
 }
