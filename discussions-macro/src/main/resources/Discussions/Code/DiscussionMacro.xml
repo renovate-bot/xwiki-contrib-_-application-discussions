@@ -431,7 +431,19 @@ $services.localization.render('discussions.discussion.usersList.public')
             &lt;small &gt;$escapetool.xml($services.date.displayTimeAgo($message.updateDate))&lt;/small&gt;
           {{/html}}
         )))
-        **[[$actorDescriptor.name&gt;&gt;$actorDescriptor.link.toASCIIString()]]**
+        ## The actor name is user controlled (e.g., a user's first and last names) and the label of a wiki link is
+        ## parsed as wiki syntax even when escaped: output the actor link as escaped HTML instead. The actor link is the
+        ## reference of the actor's document.
+        {{html}}
+          &lt;p&gt;&lt;strong&gt;
+          #if ($actorDescriptor.link)
+            #set ($actorURL = $xwiki.getURL($actorDescriptor.link.toASCIIString()))
+            &lt;a href="$escapetool.xml($actorURL)"&gt;$escapetool.xml("$!actorDescriptor.name")&lt;/a&gt;
+          #else
+            $escapetool.xml("$!actorDescriptor.name")
+          #end
+          &lt;/strong&gt;&lt;/p&gt;
+        {{/html}}
 
         {{html}}$services.discussions.renderMessageContent($message.reference){{/html}})))
       (% class='col-xs-12' %)(((

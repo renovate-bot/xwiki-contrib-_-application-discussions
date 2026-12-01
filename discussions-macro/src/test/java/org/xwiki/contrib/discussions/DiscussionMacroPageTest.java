@@ -19,6 +19,7 @@
  */
 package org.xwiki.contrib.discussions;
 
+import java.net.URI;
 import java.util.Date;
 import java.util.List;
 
@@ -28,8 +29,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.xwiki.bridge.event.DocumentCreatedEvent;
 import org.xwiki.component.manager.ComponentManager;
+import org.xwiki.contrib.discussions.domain.ActorDescriptor;
 import org.xwiki.contrib.discussions.domain.Discussion;
+import org.xwiki.contrib.discussions.domain.Message;
+import org.xwiki.contrib.discussions.domain.MessageContent;
+import org.xwiki.contrib.discussions.domain.references.ActorReference;
 import org.xwiki.contrib.discussions.domain.references.DiscussionReference;
+import org.xwiki.contrib.discussions.domain.references.MessageReference;
 import org.xwiki.contrib.discussions.script.DiscussionRightsScriptService;
 import org.xwiki.contrib.discussions.script.DiscussionsScriptService;
 import org.xwiki.model.reference.DocumentReference;
@@ -115,10 +121,75 @@ class DiscussionMacroPageTest extends PageTest
     {
         String title = "Title ==\n\n{{html}}<p id=\"titleHtml\">html</p>{{/html}}\n\n== **Bold**";
         String description = "{{html}}<p id=\"descriptionHtml\">html</p>{{/html}} **Bold**";
-        when(this.discussionsScriptService.getDiscussion(DISCUSSION_REFERENCE)).thenReturn(
-            new Discussion(new DiscussionReference("test", DISCUSSION_REFERENCE), title, description, new Date(),
-                null));
+        mockDiscussion(title, description);
 
+        Document result = renderDiscussionMacro();
+
+        assertNull(result.getElementById("titleHtml"));
+        assertNull(result.getElementById("descriptionHtml"));
+        assertNull(result.selectFirst("strong"));
+        Element heading = result.selectFirst("h2");
+        assertEquals("Title == {{html}}<p id=\"titleHtml\">html</p>{{/html}} == **Bold**", heading.text());
+        assertEquals(description, heading.nextElementSibling().text());
+    }
+
+    @Test
+    void actorNameIsDisplayedAsPlainText() throws Exception
+    {
+        Discussion discussion = mockDiscussion("Title", null);
+        String actorName = "Name]] {{html}}<p id=\"nameHtml\">html</p>{{/html}} **Bold** [[label>>Space.Other";
+        mockMessage(discussion, "user", "xwiki:XWiki.attacker", actorName, URI.create("xwiki:XWiki.attacker"));
+
+        Document result = renderDiscussionMacro();
+
+        assertNull(result.getElementById("nameHtml"));
+        Element actorLink = result.selectFirst(".box strong a");
+        assertEquals(actorName, actorLink.text());
+        assertEquals("/xwiki/bin/view/XWiki/attacker", actorLink.attr("href"));
+        assertEquals(1, result.select(".box strong").size());
+    }
+
+    @Test
+    void actorNameWithoutLinkIsDisplayedAsPlainText() throws Exception
+    {
+        Discussion discussion = mockDiscussion("Title", null);
+        String actorName = "{{html}}<p id=\"nameHtml\">html</p>{{/html}} **Bold**";
+        mockMessage(discussion, "other", "otherActor", actorName, null);
+
+        Document result = renderDiscussionMacro();
+
+        assertNull(result.getElementById("nameHtml"));
+        Element actorNameElement = result.selectFirst(".box strong");
+        assertEquals(actorName, actorNameElement.text());
+        assertNull(actorNameElement.selectFirst("a"));
+    }
+
+    private Discussion mockDiscussion(String title, String description)
+    {
+        Discussion discussion =
+            new Discussion(new DiscussionReference("test", DISCUSSION_REFERENCE), title, description, new Date(), null);
+        when(this.discussionsScriptService.getDiscussion(DISCUSSION_REFERENCE)).thenReturn(discussion);
+        return discussion;
+    }
+
+    private void mockMessage(Discussion discussion, String actorType, String actorReference, String actorName,
+        URI actorLink)
+    {
+        ActorReference messageActorReference = new ActorReference(actorType, actorReference);
+        Message message = new Message(new MessageReference("test", "messageRef"),
+            new MessageContent("content", Syntax.XWIKI_2_1), messageActorReference, new Date(), new Date(),
+            discussion);
+        when(this.discussionsScriptService.getMessagesByDiscussion(any(), anyInt(), anyInt()))
+            .thenReturn(List.of(message));
+        when(this.discussionsScriptService.countMessagesByDiscussion(discussion)).thenReturn(1L);
+        ActorDescriptor actorDescriptor = new ActorDescriptor();
+        actorDescriptor.setName(actorName);
+        actorDescriptor.setLink(actorLink);
+        when(this.discussionsScriptService.getActorDescriptor(messageActorReference)).thenReturn(actorDescriptor);
+    }
+
+    private Document renderDiscussionMacro() throws Exception
+    {
         XWikiDocument document =
             this.xwiki.getDocument(new DocumentReference("xwiki", "Space", "Page"), this.context);
         document.setSyntax(Syntax.XWIKI_2_1);
@@ -127,13 +198,6 @@ class DiscussionMacroPageTest extends PageTest
         this.xwiki.saveDocument(document, this.context);
         this.context.setDoc(document);
 
-        Document result = renderHTMLPage(document);
-
-        assertNull(result.getElementById("titleHtml"));
-        assertNull(result.getElementById("descriptionHtml"));
-        assertNull(result.selectFirst("strong"));
-        Element heading = result.selectFirst("h2");
-        assertEquals("Title == {{html}}<p id=\"titleHtml\">html</p>{{/html}} == **Bold**", heading.text());
-        assertEquals(description, heading.nextElementSibling().text());
+        return renderHTMLPage(document);
     }
 }
