@@ -451,8 +451,17 @@ $services.localization.render('discussions.discussion.usersList.public')
           &lt;div class='text-right'&gt;
             #if ($services.discussions.rights.canDeleteMessage($message))
             #set ($messageReference = $services.discussions.serialize($message.reference))
-            #set ($deleteUrl = "${request.getContextPath()}/discussions/delete/Message/$discussion.reference?discussionReference=$escapetool.url($reference)&amp;reference=$escapetool.url($messageReference)&amp;originalURL=$escapetool.url($originalUrl)&amp;form_token=$services.csrf.token")
-              &lt;a class='btn btn-danger btn-xs discussions message delete' href="$deleteUrl"&gt;$services.icon.renderHTML('trash')&lt;/a&gt;
+            ## References can hold user controlled data (e.g., a discussion reference contains the discussion title):
+            ## every part of the URL is URL-encoded, and the URL is XML-escaped to remain a single attribute value.
+            #set ($deleteQueryString = $escapetool.url({
+              'discussionReference': $reference,
+              'reference': $messageReference,
+              'originalURL': $originalUrl,
+              'form_token': $services.csrf.token
+            }))
+            #set ($deleteUrl = "${request.getContextPath()}/discussions/delete/Message/$escapetool.url($reference)")
+            #set ($deleteUrl = "${deleteUrl}?$deleteQueryString")
+              &lt;a class='btn btn-danger btn-xs discussions message delete' href="$escapetool.xml($deleteUrl)"&gt;$services.icon.renderHTML('trash')&lt;/a&gt;
             #end
           &lt;/div&gt;
         {{/html}}

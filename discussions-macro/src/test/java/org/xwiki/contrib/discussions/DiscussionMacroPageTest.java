@@ -23,6 +23,7 @@ import java.net.URI;
 import java.util.Date;
 import java.util.List;
 
+import org.apache.commons.lang3.StringUtils;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.BeforeEach;
@@ -94,14 +95,16 @@ class DiscussionMacroPageTest extends PageTest
 
     private DiscussionsScriptService discussionsScriptService;
 
+    private DiscussionRightsScriptService rightsScriptService;
+
     @BeforeEach
     void setUp() throws Exception
     {
         this.discussionsScriptService = mock(DiscussionsScriptService.class);
         this.componentManager.registerComponent(ScriptService.class, "discussions", this.discussionsScriptService);
-        DiscussionRightsScriptService rightsScriptService = mock(DiscussionRightsScriptService.class);
-        when(this.discussionsScriptService.<ScriptService>get("rights")).thenReturn(rightsScriptService);
-        when(rightsScriptService.canReadDiscussion(DISCUSSION_REFERENCE)).thenReturn(true);
+        this.rightsScriptService = mock(DiscussionRightsScriptService.class);
+        when(this.discussionsScriptService.<ScriptService>get("rights")).thenReturn(this.rightsScriptService);
+        when(this.rightsScriptService.canReadDiscussion(DISCUSSION_REFERENCE)).thenReturn(true);
         when(this.discussionsScriptService.getMessagesByDiscussion(any(), anyInt(), anyInt())).thenReturn(List.of());
 
         // The macro author is allowed to register the macro and to execute scripts.
@@ -164,6 +167,30 @@ class DiscussionMacroPageTest extends PageTest
         assertNull(actorNameElement.selectFirst("a"));
     }
 
+    @Test
+    void deleteMessageLinkIsEscaped() throws Exception
+    {
+        // The name of the discussion page, part of the discussion reference, is computed from the discussion title.
+        String referenceName =
+            "Title\" data-injected=\"1 {{/html}}{{html}}<p id=\"referenceHtml\">html</p>{{/html}}{{html}}-abc";
+        Discussion discussion = new Discussion(new DiscussionReference("test", referenceName), "Title", null,
+            new Date(), null);
+        when(this.discussionsScriptService.getDiscussion(DISCUSSION_REFERENCE)).thenReturn(discussion);
+        Message message = mockMessage(discussion, "user", "xwiki:XWiki.attacker", "Attacker",
+            URI.create("xwiki:XWiki.attacker"));
+        when(this.rightsScriptService.canDeleteMessage(message)).thenReturn(true);
+        when(this.discussionsScriptService.serialize(message.getReference())).thenReturn("test:messageRef");
+
+        Document result = renderDiscussionMacro();
+
+        assertNull(result.getElementById("referenceHtml"));
+        Element deleteLink = result.selectFirst("a.discussions.message.delete");
+        assertEquals(2, deleteLink.attributes().size());
+        String deleteURL = StringUtils.substringAfter(deleteLink.attr("href"), "/discussions/delete/Message/");
+        assertEquals("discussionRef?discussionReference=discussionRef&reference=test%3AmessageRef",
+            StringUtils.substringBefore(deleteURL, "&originalURL="));
+    }
+
     private Discussion mockDiscussion(String title, String description)
     {
         Discussion discussion =
@@ -172,7 +199,7 @@ class DiscussionMacroPageTest extends PageTest
         return discussion;
     }
 
-    private void mockMessage(Discussion discussion, String actorType, String actorReference, String actorName,
+    private Message mockMessage(Discussion discussion, String actorType, String actorReference, String actorName,
         URI actorLink)
     {
         ActorReference messageActorReference = new ActorReference(actorType, actorReference);
@@ -186,6 +213,7 @@ class DiscussionMacroPageTest extends PageTest
         actorDescriptor.setName(actorName);
         actorDescriptor.setLink(actorLink);
         when(this.discussionsScriptService.getActorDescriptor(messageActorReference)).thenReturn(actorDescriptor);
+        return message;
     }
 
     private Document renderDiscussionMacro() throws Exception
